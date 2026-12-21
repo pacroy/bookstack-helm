@@ -89,7 +89,7 @@ spec:
           value: "tls"
           {{- end }}
           {{- end }}
-        image: solidnerd/bookstack:26.9
+        image: solidnerd/bookstack:26.12
         imagePullPolicy: Always
         name: bookstack
         ports:
