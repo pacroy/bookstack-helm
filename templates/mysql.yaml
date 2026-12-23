@@ -1,77 +1,91 @@
+{{- $dbSecret := required "secrets.database.name is required" .Values.secrets.database.name -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  labels:
-    app: {{ printf "%s-%s" .Release.Name "mysql" }}
-  name: {{ printf "%s-%s" .Release.Name "mysql" }}
+  name: {{ printf "%s-mysql" .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ printf "%s-mysql" .Release.Name }}
 spec:
   replicas: 1
-  strategy: 
+  strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: {{ printf "%s-%s" .Release.Name "mysql" }}
+      app: {{ printf "%s-mysql" .Release.Name }}
   template:
     metadata:
       labels:
-        app: {{ printf "%s-%s" .Release.Name "mysql" }}
+        app: {{ printf "%s-mysql" .Release.Name }}
     spec:
       initContainers:
-      - image: busybox
-        name: bookstack-mysql-init
-        command: 
-          - sh
-          - "-c"
-          - "rm -rf /mnt/lost+found"
-        resources:
-          requests:
-            cpu: 250m
-            memory: 256Mi
+      - name: bookstack-mysql-init
+        image: busybox
+        command: [sh, -c, "rm -rf /mnt/lost+found"]
         volumeMounts:
-        - mountPath: /mnt/
+        - mountPath: /mnt
           name: bookstack-mysql
       containers:
-      - env:
-        - name: MYSQL_ROOT_PASSWORD
-          value: secret
-        - name: MYSQL_DATABASE
-          value: bookstack
-        - name: MYSQL_USER
-          value: bookstack
-        - name: MYSQL_PASSWORD
-          value: secret
-        image: mysql:8.4
-        name: bookstack-mysql
+      - name: bookstack-mysql
+        image: {{ printf "%s:%s" .Values.mysql.image.repository (.Values.mysql.image.tag | toString) | quote }}
+        imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
         args: ["--max_allowed_packet=24M"]
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $dbSecret | quote }}
+              key: {{ required "secrets.database.rootPasswordKey is required" .Values.secrets.database.rootPasswordKey | quote }}
+        - name: MYSQL_DATABASE
+          value: {{ required "mysql.database is required" .Values.mysql.database | quote }}
+        - name: MYSQL_USER
+          value: {{ required "mysql.username is required" .Values.mysql.username | quote }}
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $dbSecret | quote }}
+              key: {{ required "secrets.database.passwordKey is required" .Values.secrets.database.passwordKey | quote }}
         ports:
         - containerPort: 3306
           name: mysql
-          protocol: TCP
+        startupProbe:
+          tcpSocket:
+            port: mysql
+          periodSeconds: 10
+          failureThreshold: 60
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp --connect-timeout=5 --host=127.0.0.1 --user="$MYSQL_USER" --database="$MYSQL_DATABASE" --execute="SELECT 1"
+          periodSeconds: 10
+          timeoutSeconds: 6
+        livenessProbe:
+          tcpSocket:
+            port: mysql
+          periodSeconds: 20
         resources:
-          requests:
-            cpu: 250m
-            memory: 256Mi
+          {{- toYaml .Values.mysql.resources | nindent 10 }}
         volumeMounts:
         - mountPath: /var/lib/mysql
           name: bookstack-mysql
       volumes:
       - name: bookstack-mysql
         persistentVolumeClaim:
-          claimName: {{ printf "%s-%s" .Release.Name "mysql" }}
+          claimName: {{ default (printf "%s-mysql" .Release.Name) .Values.persistence.mysql.existingClaim | quote }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  labels:
-    app: {{ printf "%s-%s" .Release.Name "mysql" }}
-  name: {{ printf "%s-%s" .Release.Name "mysql" }}
+  name: {{ printf "%s-mysql" .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ printf "%s-mysql" .Release.Name }}
 spec:
   ports:
   - port: 3306
-    protocol: TCP
-    targetPort: 3306
+    targetPort: mysql
   selector:
-    app: {{ printf "%s-%s" .Release.Name "mysql" }}
+    app: {{ printf "%s-mysql" .Release.Name }}
   type: ClusterIP

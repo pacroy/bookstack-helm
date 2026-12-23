@@ -1,28 +1,30 @@
+{{- $appHost := required "appHost is required" .Values.appHost -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  annotations:
-    kubernetes.io/ingress.allow-http: {{ .Values.allowHttp | default "false" | quote }}
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.org/client-max-body-size: "10m"
-    acme.cert-manager.io/http01-edit-in-place: "true"
-  name: {{ printf "%s-%s" .Release.Name "bookstack" }}
+  name: {{ printf "%s-bookstack" .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ required "ingress.clusterIssuer is required" .Values.ingress.clusterIssuer | quote }}
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.ingress.proxyBodySize | quote }}
+    nginx.ingress.kubernetes.io/ssl-redirect: {{ not .Values.ingress.allowHttp | quote }}
+    {{- if .Values.ingress.http01EditInPlace }}
+    acme.cert-manager.io/http01-edit-in-place: "true"
+    {{- end }}
 spec:
-  ingressClassName: nginx
+  ingressClassName: {{ .Values.ingress.className | quote }}
   rules:
-  - host: {{ .Values.appHost }}
+  - host: {{ $appHost | quote }}
     http:
       paths:
       - path: /
         pathType: Prefix
         backend:
           service:
-              name: {{ printf "%s-%s" .Release.Name "bookstack" }}
-              port:
-                number: 8080
-        
+            name: {{ printf "%s-bookstack" .Release.Name }}
+            port:
+              number: 8080
   tls:
   - hosts:
-    - {{ .Values.appHost }}
-    secretName: {{ printf "%s-%s" .Release.Name "bookstack" }}
+    - {{ $appHost | quote }}
+    secretName: {{ default (printf "%s-bookstack" .Release.Name) .Values.ingress.tlsSecretName | quote }}

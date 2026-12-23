@@ -1,0 +1,71 @@
+appHost: ""
+storageType: local_secure
+appProxies: ""
+
+image:
+  repository: solidnerd/bookstack
+  tag: "26.12"
+  pullPolicy: Always
+mysql:
+  image:
+    repository: mysql
+    tag: "8.4"
+    pullPolicy: IfNotPresent
+  database: bookstack
+  username: bookstack
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+
+secrets:
+  app:
+    name: ""
+    key: app-key
+  database:
+    name: ""
+    passwordKey: password
+    rootPasswordKey: root-password
+
+ingress:
+  className: nginx
+  clusterIssuer: letsencrypt-prod
+  http01EditInPlace: true
+  allowHttp: false
+  tlsSecretName: ""
+  proxyBodySize: 10m
+
+persistence:
+  mysql:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+  uploads:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+  storage:
+    existingClaim: ""
+    storageClass: ""
+    size: 5Gi
+
+azuread:
+  enabled: false
+  tenantId: ""
+  appId: ""
+  secretName: ""
+  secretKey: app-secret
+smtp:
+  enabled: false
+  host: ""
+  port: "587"
+  username: ""
+  secretName: ""
+  secretKey: password
+  fromAddress: ""
+  fromName: ""
+  encryption: tls

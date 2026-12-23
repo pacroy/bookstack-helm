@@ -2,7 +2,7 @@ apiVersion: v2
 name: bookstack
 description: Wiki application made by Bookstack and MySQL
 type: application
-version: 1.15.0
+version: 2.0.0
 appVersion: "26.12"
 sources:
   - https://github.com/pacroy/bookstack-helm

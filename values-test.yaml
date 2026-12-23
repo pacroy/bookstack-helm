@@ -1,16 +1,19 @@
-appHost: www.yourwiki.com
-appKey: base64:VGhpc0lzQW5FeGFtcGxlQXBwS2V5Q2hhbmdlVGhpcyE=
-# allowHttp: false
+appHost: wiki.example.com
+secrets:
+  app:
+    name: bookstack-app
+  database:
+    name: bookstack-db
 azuread:
-    enabled: true
-    tenantId: 5a5e106e-7166-11ea-bc55-0242ac130003
-    appId: 6667181a-7166-11ea-bc55-0242ac130003
-    appSecret: thisIsSecret
+  enabled: true
+  tenantId: example-tenant
+  appId: example-app
+  secretName: bookstack-azure
 smtp:
-    enabled: true
-    host: smtp.yourwiki.com
-    port: "25"
-    username: user
-    password: thisIsPassword
-    fromAddress: do_not_reply@yourwiki.com
-    fromName: "My Wiki"
+  enabled: true
+  host: smtp.example.com
+  port: "587"
+  username: bookstack
+  secretName: bookstack-smtp
+  fromAddress: wiki@example.com
+  fromName: Example Wiki
