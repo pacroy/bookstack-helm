@@ -6,12 +6,20 @@ on:
     branches: [main]
     paths:
       - 'templates/**'
+      - 'tests/**'
       - Chart.yaml
+      - values.yaml
+      - values-test.yaml
+      - '.github/workflows/test-and-publish.yml'
   pull_request:
     branches: [main]
     paths:
       - 'templates/**'
+      - 'tests/**'
       - Chart.yaml
+      - values.yaml
+      - values-test.yaml
+      - '.github/workflows/test-and-publish.yml'
 
 permissions:
   contents: read
@@ -26,8 +34,7 @@ jobs:
       - name: Test Chart
         shell: bash
         run: |
-          helm template test-release . \
-            --values values-test.yaml
+          bash tests/chart.sh
       - name: Checkout Helm Repo
         uses: actions/checkout@v7
         with:

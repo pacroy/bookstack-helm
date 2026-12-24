@@ -1,54 +1,97 @@
+{{- $appHost := required "appHost is required" .Values.appHost -}}
+{{- $appSecret := required "secrets.app.name is required" .Values.secrets.app.name -}}
+{{- $dbSecret := required "secrets.database.name is required" .Values.secrets.database.name -}}
+{{- if hasKey .Values "appKey" -}}
+{{- fail "appKey is no longer supported; use secrets.app.name and secrets.app.key" -}}
+{{- end -}}
+{{- if hasKey .Values "allowHttp" -}}
+{{- fail "allowHttp has moved to ingress.allowHttp" -}}
+{{- end -}}
+{{- if hasKey .Values.azuread "appSecret" -}}
+{{- fail "azuread.appSecret is no longer supported; use azuread.secretName and azuread.secretKey" -}}
+{{- end -}}
+{{- if hasKey .Values.smtp "password" -}}
+{{- fail "smtp.password is no longer supported; use smtp.secretName and smtp.secretKey" -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  labels:
-    app: {{ printf "%s-%s" .Release.Name "bookstack" }}
-  name: {{ printf "%s-%s" .Release.Name "bookstack" }}
+  name: {{ printf "%s-bookstack" .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ printf "%s-bookstack" .Release.Name }}
 spec:
   replicas: 1
-  strategy: 
+  strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: {{ printf "%s-%s" .Release.Name "bookstack" }}
+      app: {{ printf "%s-bookstack" .Release.Name }}
   template:
     metadata:
       labels:
-        app: {{ printf "%s-%s" .Release.Name "bookstack" }}
+        app: {{ printf "%s-bookstack" .Release.Name }}
     spec:
       initContainers:
-      - image: busybox
-        name: volume-init
+      - name: volume-init
+        image: busybox
         command:
-          - sh
-          - "-c"
-          - "rm -rf /mnt/uploads/lost+found && chown -R www-data:www-data /mnt/uploads && rm -rf /mnt/storage/lost+found && chown -R www-data:www-data /mnt/storage"
+        - sh
+        - -c
+        - rm -rf /mnt/uploads/lost+found /mnt/storage/lost+found && chown -R 33:33 /mnt/uploads /mnt/storage
         volumeMounts:
-        - mountPath: /mnt/uploads
-          name: bookstack-uploads
-        - mountPath: /mnt/storage
-          name: bookstack-storage
-      - image: mysql:8.4
-        name: bookstack-init
-        command: 
-          - bash
-          - "-c"
-          - "while ! mysqladmin ping --host={{ printf "%s-%s" .Release.Name "mysql" }} --password=secret; do sleep 5; done;"
-      containers:
-      - env:
-        - name: APP_KEY
-          value: {{ printf "%s" ( required "appKey is required" .Values.appKey ) | quote }}
-        - name: APP_URL
-          value: {{ printf "%s%s" "https://" ( required "appHost is required" .Values.appHost ) | quote }}
-        - name: DB_HOST
-          value: {{ printf "%s-%s:%s" .Release.Name "mysql" "3306" | quote }}
-        - name: DB_DATABASE
-          value: bookstack
+        - name: bookstack-uploads
+          mountPath: /mnt/uploads
+        - name: bookstack-storage
+          mountPath: /mnt/storage
+      - name: bookstack-init
+        image: {{ printf "%s:%s" .Values.mysql.image.repository (.Values.mysql.image.tag | toString) | quote }}
+        imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
+        env:
+        - name: MYSQL_PWD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $dbSecret | quote }}
+              key: {{ required "secrets.database.passwordKey is required" .Values.secrets.database.passwordKey | quote }}
         - name: DB_USERNAME
-          value: bookstack
+          value: {{ required "mysql.username is required" .Values.mysql.username | quote }}
+        - name: DB_DATABASE
+          value: {{ required "mysql.database is required" .Values.mysql.database | quote }}
+        command:
+        - sh
+        - -c
+        - >-
+          until mysql --protocol=tcp --connect-timeout=5
+          --host={{ printf "%s-mysql" .Release.Name | quote }}
+          --user="$DB_USERNAME" --database="$DB_DATABASE" --execute="SELECT 1"; do
+          echo "Waiting for an authenticated MySQL connection"; sleep 5; done
+      containers:
+      - name: bookstack
+        image: {{ printf "%s:%s" .Values.image.repository (.Values.image.tag | toString) | quote }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        env:
+        - name: APP_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ $appSecret | quote }}
+              key: {{ required "secrets.app.key is required" .Values.secrets.app.key | quote }}
+        - name: APP_URL
+          value: {{ printf "https://%s" $appHost | quote }}
+        {{- if .Values.appProxies }}
+        - name: APP_PROXIES
+          value: {{ .Values.appProxies | quote }}
+        {{- end }}
+        - name: DB_HOST
+          value: {{ printf "%s-mysql:3306" .Release.Name | quote }}
+        - name: DB_DATABASE
+          value: {{ .Values.mysql.database | quote }}
+        - name: DB_USERNAME
+          value: {{ .Values.mysql.username | quote }}
         - name: DB_PASSWORD
-          value: secret
+          valueFrom:
+            secretKeyRef:
+              name: {{ $dbSecret | quote }}
+              key: {{ required "secrets.database.passwordKey is required" .Values.secrets.database.passwordKey | quote }}
         - name: APP_VIEWS_BOOKS
           value: grid
         - name: SESSION_LIFETIME
@@ -56,23 +99,23 @@ spec:
         - name: SESSION_SECURE_COOKIE
           value: "true"
         - name: STORAGE_TYPE
-          value: {{ default "local_secure" .Values.storageType | quote }}
-          {{- if .Values.azuread }}
-          {{- if .Values.azuread.enabled }}
+          value: {{ .Values.storageType | quote }}
+        {{- if .Values.azuread.enabled }}
         - name: AZURE_TENANT
           value: {{ required "azuread.tenantId is required" .Values.azuread.tenantId | quote }}
         - name: AZURE_APP_ID
           value: {{ required "azuread.appId is required" .Values.azuread.appId | quote }}
         - name: AZURE_APP_SECRET
-          value: {{ required "azuread.appSecret is required" .Values.azuread.appSecret | quote }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ required "azuread.secretName is required" .Values.azuread.secretName | quote }}
+              key: {{ required "azuread.secretKey is required" .Values.azuread.secretKey | quote }}
         - name: AZURE_AUTO_REGISTER
           value: "true"
         - name: AZURE_AUTO_CONFIRM_EMAIL
           value: "true"
-          {{- end }}
-          {{- end }}
-          {{- if .Values.smtp }}
-          {{- if .Values.smtp.enabled }}
+        {{- end }}
+        {{- if .Values.smtp.enabled }}
         - name: MAIL_HOST
           value: {{ required "smtp.host is required" .Values.smtp.host | quote }}
         - name: MAIL_PORT
@@ -80,26 +123,49 @@ spec:
         - name: MAIL_USERNAME
           value: {{ required "smtp.username is required" .Values.smtp.username | quote }}
         - name: MAIL_PASSWORD
-          value: {{ required "smtp.password is required" .Values.smtp.password | quote }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ required "smtp.secretName is required" .Values.smtp.secretName | quote }}
+              key: {{ required "smtp.secretKey is required" .Values.smtp.secretKey | quote }}
         - name: MAIL_FROM
           value: {{ required "smtp.fromAddress is required" .Values.smtp.fromAddress | quote }}
         - name: MAIL_FROM_NAME
           value: {{ required "smtp.fromName is required" .Values.smtp.fromName | quote }}
         - name: MAIL_ENCRYPTION
-          value: "tls"
-          {{- end }}
-          {{- end }}
-        image: solidnerd/bookstack:26.12
-        imagePullPolicy: Always
-        name: bookstack
+          value: {{ .Values.smtp.encryption | quote }}
+        {{- end }}
         ports:
         - containerPort: 8080
-          name: bookstack
-          protocol: TCP
+          name: http
+        startupProbe:
+          httpGet:
+            path: /status
+            port: http
+            httpHeaders:
+            - name: Host
+              value: {{ $appHost | quote }}
+            - name: X-Forwarded-Proto
+              value: https
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /status
+            port: http
+            httpHeaders:
+            - name: Host
+              value: {{ $appHost | quote }}
+            - name: X-Forwarded-Proto
+              value: https
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 20
         resources:
-          requests:
-            cpu: 250m
-            memory: 256Mi
+          {{- toYaml .Values.resources | nindent 10 }}
         volumeMounts:
         - mountPath: /var/www/bookstack/public/uploads
           name: bookstack-uploads
@@ -108,23 +174,22 @@ spec:
       volumes:
       - name: bookstack-uploads
         persistentVolumeClaim:
-          claimName: {{ printf "%s-%s" .Release.Name "uploads" }}
+          claimName: {{ default (printf "%s-uploads" .Release.Name) .Values.persistence.uploads.existingClaim | quote }}
       - name: bookstack-storage
         persistentVolumeClaim:
-          claimName: {{ printf "%s-%s" .Release.Name "storage" }}
+          claimName: {{ default (printf "%s-storage" .Release.Name) .Values.persistence.storage.existingClaim | quote }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  labels:
-    app: {{ printf "%s-%s" .Release.Name "bookstack" }}
-  name: {{ printf "%s-%s" .Release.Name "bookstack" }}
+  name: {{ printf "%s-bookstack" .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ printf "%s-bookstack" .Release.Name }}
 spec:
   ports:
   - port: 8080
-    protocol: TCP
-    targetPort: 8080
+    targetPort: http
   selector:
-    app: {{ printf "%s-%s" .Release.Name "bookstack" }}
+    app: {{ printf "%s-bookstack" .Release.Name }}
   type: ClusterIP
