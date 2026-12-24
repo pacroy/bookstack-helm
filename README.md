@@ -13,12 +13,15 @@ Kubernetes Secrets, persistent storage, an ingress controller and cert-manager.
   highly available.
 - Install an **NGINX ingress controller** listening on the intended private
   interface and ports, and set `ingress.className` to its IngressClass. The
-  upload limit annotation targets F5 NGINX Ingress Controller; the HTTP redirect
-  annotation targets community ingress-nginx. Configure the upload limit or
-  redirect separately if your controller does not support the corresponding
-  annotation. MicroK8s versions before 1.35 used NGINX for the ingress addon;
-  1.35 and later use Traefik instead, even for its compatibility `nginx` class.
-  Traefik's annotation behavior is not validated by this chart. See the
+  upload limit annotation targets F5 NGINX Ingress Controller; HTTP redirect
+  annotations target both F5 NGINX and community ingress-nginx. Configure the
+  upload limit separately when using community ingress-nginx. The F5 redirect
+  applies to HTTP traffic arriving at the controller with TLS configured;
+  deployments terminating TLS upstream can set `ingress.allowHttp: true` and
+  configure redirects upstream to avoid redirect loops. MicroK8s versions
+  before 1.35 used NGINX for the ingress addon; 1.35 and later use Traefik
+  instead, even for its compatibility `nginx` class. Traefik's annotation
+  behavior is not validated by this chart. See the
   [MicroK8s ingress documentation](https://canonical.com/microk8s/docs/addon-ingress).
 - Install cert-manager and provide an existing **Ready ClusterIssuer**. The
   chart does not create issuers, DNS records or DNS-provider credentials.
@@ -116,7 +119,7 @@ See `values.yaml` for the full defaults. Secret key names may be changed using
 | `resources`, `mysql.resources` | Kubernetes requests and optional limits. |
 | `appProxies` | Optional trusted proxy IPs or CIDRs passed as `APP_PROXIES`; configure only trusted proxies. |
 | `ingress.className`, `ingress.clusterIssuer`, `ingress.tlsSecretName` | Ingress controller, existing ClusterIssuer and optional TLS Secret name. |
-| `ingress.http01EditInPlace`, `ingress.allowHttp`, `ingress.proxyBodySize` | HTTP-01 annotation, ingress-nginx HTTP redirect policy and F5 NGINX upload limit. `APP_URL` remains HTTPS. |
+| `ingress.http01EditInPlace`, `ingress.allowHttp`, `ingress.proxyBodySize` | HTTP-01 annotation, F5 NGINX and ingress-nginx HTTP redirect policy, and F5 NGINX upload limit. `APP_URL` remains HTTPS. |
 | `persistence.mysql`, `persistence.uploads`, `persistence.storage` | Each accepts `storageClass`, `size` and `existingClaim`. Empty storage class uses the cluster default; an existing claim must already exist in the release namespace. |
 | `smtp`, `azuread` | Optional integrations, disabled by default; their Secrets must already exist when enabled. |
 

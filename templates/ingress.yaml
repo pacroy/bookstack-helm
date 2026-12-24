@@ -7,6 +7,7 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: {{ required "ingress.clusterIssuer is required" .Values.ingress.clusterIssuer | quote }}
     nginx.org/client-max-body-size: {{ .Values.ingress.proxyBodySize | quote }}
+    nginx.org/ssl-redirect: {{ not .Values.ingress.allowHttp | quote }}
     nginx.ingress.kubernetes.io/ssl-redirect: {{ not .Values.ingress.allowHttp | quote }}
     {{- if .Values.ingress.http01EditInPlace }}
     acme.cert-manager.io/http01-edit-in-place: "true"
