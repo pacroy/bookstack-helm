@@ -22,6 +22,8 @@ helm lint . -f values-test.yaml
 helm template test-release . -f values-test.yaml >"$workdir/default"
 require "$workdir/default" 'cert-manager.io/cluster-issuer: "letsencrypt-prod"'
 require "$workdir/default" 'acme.cert-manager.io/http01-edit-in-place: "true"'
+require "$workdir/default" 'nginx.org/client-max-body-size: "10m"'
+reject "$workdir/default" 'nginx.ingress.kubernetes.io/proxy-body-size:'
 require "$workdir/default" 'nginx.ingress.kubernetes.io/ssl-redirect: "true"'
 require "$workdir/default" 'value: "https://wiki.example.com"'
 require "$workdir/default" 'name: test-release-mysql'
@@ -45,6 +47,7 @@ helm template private . -f values-test.yaml \
 	--set ingress.http01EditInPlace=false \
 	--set ingress.allowHttp=true \
 	--set ingress.tlsSecretName=private-tls \
+	--set ingress.proxyBodySize=25m \
 	--set persistence.mysql.storageClass=microk8s-hostpath \
 	--set persistence.uploads.existingClaim=existing-uploads \
 	--set persistence.storage.size=8Gi \
@@ -56,6 +59,7 @@ helm template private . -f values-test.yaml \
 require "$workdir/private" 'cert-manager.io/cluster-issuer: "private-dns"'
 reject "$workdir/private" 'acme.cert-manager.io/http01-edit-in-place'
 require "$workdir/private" 'nginx.ingress.kubernetes.io/ssl-redirect: "false"'
+require "$workdir/private" 'nginx.org/client-max-body-size: "25m"'
 require "$workdir/private" 'secretName: "private-tls"'
 require "$workdir/private" 'storageClassName: "microk8s-hostpath"'
 require "$workdir/private" 'claimName: "existing-uploads"'
